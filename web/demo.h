@@ -1,13 +1,12 @@
 /* What the browser demo leaves out, and how it names the keys. Included by main.c. */
 
-#define OPEN_TRACKS 3
-#define KART_KEYS   CROSS_ "NEXT  " SIDES_ "KART  " UPDOWN_ "LIVERY  " TRIANGLE_ "BACK"
+#define OPEN_KARTS  3
+#define FIRST_TRACK 1
+#define HOME        KARTSEL
+#define SIMPLE      1
 #define TITLE_LINE  "BROWSER DEMO"
 #define TITLE_KEY   "PRESS ENTER"
-#define ABOUT_OPTIONS "RULES - SOUND - SCREEN"
-#define ABOUT_SCREEN  "VOLUME - MINIMAP - WEATHER"
-#define CREDIT_1    "FULL GAME FOR PLAYSTATION"
-#define CREDIT_2    "GITHUB.COM/HERO902/KART82K"
+#define KART_KEYS   CROSS_ "RACE   " SIDES_ "KART   " TRIANGLE_ "BACK"
 
 /* The browser calls main() once per picture instead of letting it loop. */
 #define FRAMES_DUE  web_steps
@@ -29,21 +28,6 @@ void web_frame(int steps)
 void web_pause(void)
 {
     if (state == RACE) state = PAUSE, pause_row = 0;
-}
-
-static int hidden(int row)
-{
-    if (state == MAIN) return row == GRAND_PRIX || row == DUEL;
-    if (state == OPTIONS) return row == 2 || row == 3;
-    if (state == SCREEN_SETUP) return row == 2 || row == 6 || row == 7;
-    return 0;
-}
-
-static int slot(int row)
-{
-    int n = 0;
-    for (int i = 0; i < row; i++) n += !hidden(i);
-    return n;
 }
 
 static const char *key_name(int kind) { return kind == 1 ? "ENTER" : kind == 3 ? "ESC" : 0; }

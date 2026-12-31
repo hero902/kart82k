@@ -14,19 +14,16 @@ static const char *const rival_names[RIVALS] = { "MAX", "LIA", "BOB", "ZOE", "KA
 #ifdef WEB
 #include "../web/demo.h"
 #else
-#define OPEN_TRACKS TRACKS
-#define KART_KEYS   CROSS_ "NEXT  " SQUARE_ "PAINT  R1 TUNING  " TRIANGLE_ "BACK"
+#define OPEN_KARTS  KARTS
+#define FIRST_TRACK 0
+#define HOME        MAIN
+#define SIMPLE      0
 #define TITLE_LINE  "9 TRACKS   3 CUPS   2 PLAYERS"
 #define TITLE_KEY   "PRESS START"
-#define CREDIT_1    "RUNS ON NTSC AND PAL"
-#define CREDIT_2    "BOOTED BY FREEPSXBOOT"
-#define ABOUT_OPTIONS "RULES - SOUND - CONTROLS"
-#define ABOUT_SCREEN  "VOLUME - RUMBLE - MINIMAP"
+#define KART_KEYS   CROSS_ "NEXT  " SQUARE_ "PAINT  R1 TUNING  " TRIANGLE_ "BACK"
 #define FRAMES_DUE  1
 #define RESUMED     0
 #define ONE_FRAME   0
-#define hidden(row)           0
-#define slot(row)             (row)
 #define icon_width(kind)      14
 #define key_icon(x, y, kind)  0
 #endif
@@ -79,7 +76,7 @@ static void to_menu(void)
     keep_record();
     humans = 1;
     show_track(track);
-    go(MAIN, SFX_OK);
+    go(HOME, SFX_OK);
 }
 
 static void change_laps(int by)
@@ -251,8 +248,7 @@ static void settings_input(int step, int move, int ok, int back)
         return;
     }
     if (move) {
-        do cursor = (cursor + move + rows) % rows;
-        while (hidden(cursor));
+        cursor = (cursor + move + rows) % rows;
         snd_play(SFX_MOVE);
     }
     if (state == OPTIONS) {
@@ -326,12 +322,11 @@ static void menu(void)
 
     switch (state) {
     case TITLE:
-        if (ok) go(MAIN, SFX_OK);
+        if (ok) go(HOME, SFX_OK);
         break;
     case MAIN:
         if (move) {
-            do main_row = cursor = (cursor + move + 6) % 6;
-            while (hidden(cursor));
+            main_row = cursor = (cursor + move + 6) % 6;
             snd_play(SFX_MOVE);
         }
         if (ok && cursor < 4) {
@@ -345,8 +340,9 @@ static void menu(void)
         for (int i = 0; i < humans; i++) {
             int by = !!(pads[i].pressed & PAD_RIGHT) - !!(pads[i].pressed & PAD_LEFT);
             int style = !!(pads[i].pressed & PAD_DOWN) - !!(pads[i].pressed & PAD_UP);
+            if (SIMPLE) style = 0;
             if (!by && !style) continue;
-            players[i].kart = (players[i].kart + by + KARTS) % KARTS;
+            players[i].kart = (players[i].kart + by + OPEN_KARTS) % OPEN_KARTS;
             livery[i] = (livery[i] + style + LIVERIES + 1) % (LIVERIES + 1);
             changed = 1;
             build_skins();
@@ -359,18 +355,19 @@ static void menu(void)
                 return;
             }
         if (ok || back) save_changes();
-        if (ok) {
+        if (ok && SIMPLE) start_race();
+        else if (ok) {
             humans = 1;
             if (mode == GRAND_PRIX) show_track(cup * 3);
             go(mode == GRAND_PRIX ? CUPSEL : TRACKSEL, SFX_OK);
         } else if (back) {
             humans = 1;
-            go(MAIN, SFX_MOVE);
+            go(SIMPLE ? TITLE : MAIN, SFX_MOVE);
         }
         break;
     case TRACKSEL:
         if (step) {
-            show_track((track + step + OPEN_TRACKS) % OPEN_TRACKS);
+            show_track((track + step + TRACKS) % TRACKS);
             snd_play(SFX_MOVE);
         }
         if (move) change_laps(-move);
@@ -759,7 +756,7 @@ static void draw_settings(void)
 {
     static const char *const titles[5] = { "OPTIONS", "RACE RULES", "SOUND AND SCREEN", "STICK AND BUTTONS", "BUTTONS" };
     const char *const help[5][ACTIONS + 2] = {
-        { "RIVALS - ITEMS - GEARBOX", ABOUT_SCREEN, "STICK AND BUTTONS OF PLAYER 1", "STICK AND BUTTONS OF PLAYER 2", "RETURN TO THE MAIN MENU" },
+        { "RIVALS - ITEMS - GEARBOX", "VOLUME - RUMBLE - MINIMAP", "STICK AND BUTTONS OF PLAYER 1", "STICK AND BUTTONS OF PLAYER 2", "RETURN TO THE MAIN MENU" },
         { "HOW FAST THE RIVALS ARE", "HOW MANY KARTS RACE YOU", "POWER CRATES ON THE TRACK", "SHIFT GEARS YOURSELF OR NOT", "HELPS YOU STAY ON THE ROAD", "RETURN TO OPTIONS" },
         { "MUSIC VOLUME", "ENGINE AND EFFECTS VOLUME", "CONTROLLER VIBRATION", "KILOMETRES OR MILES", "SMALL TRACK MAP IN THE RACE", "RAIN AND SNOW", "SOFT IS FOR COMPOSITE - SHARP FOR RGB", pal ? "50 HZ SUITS EVERY EUROPEAN TV" : "SET BY YOUR CONSOLE", "RETURN TO OPTIONS" },
         { "RAISE IT IF THE KART DRIFTS ASIDE", "HOW FAR YOU MUST PUSH THE STICK", "SMOOTH IS CALMER NEAR THE MIDDLE", "WHICH STICK TURNS THE KART",
@@ -781,8 +778,7 @@ static void draw_settings(void)
     if (page == 0) {
         static const char *const items[5] = { "RACE RULES", "SOUND AND SCREEN", "PLAYER 1 CONTROLS", "PLAYER 2 CONTROLS", "BACK" };
         frame_panel(40, 56, 240, 122);
-        for (int i = 0; i < 5; i++)
-            if (!hidden(i)) row(67 + slot(i) * 22, items[i], 0, i == cursor);
+        for (int i = 0; i < 5; i++) row(67 + i * 22, items[i], 0, i == cursor);
     } else if (page == 1) {
         frame_panel(40, 54, 240, 126);
         row(62, "LEVEL", levels[level], cursor == 0);
@@ -796,8 +792,7 @@ static void draw_settings(void)
         const char *values[8] = { 0, 0, strength[setup.rumble], setup.mph ? "MPH" : "KMH", setup.map ? on : off, setup.weather ? on : off, sharp ? "SHARP" : "SOFT", pal && !fast ? "50 HZ" : "60 HZ" };
         static const char *const labels[9] = { "MUSIC", "SOUND", "RUMBLE", "SPEED IN", "MINIMAP", "WEATHER", "PICTURE", "TV RATE", "BACK" };
         for (int i = 0; i < 9; i++) {
-            if (hidden(i)) continue;
-            int y = 57 + slot(i) * 14, on_ = i == cursor;
+            int y = 57 + i * 14, on_ = i == cursor;
             if (on_) gfx_gradient(44, y - 2, 232, 14, RGB(210, 90, 34), RGB(112, 24, 18));
             text(52, y, labels[i], SMALL, on_ ? YELLOW : WHITE);
             if (i > 1 && i < 8) text_center(218, y, values[i], SMALL, on_ ? WHITE : SOFT);
@@ -846,7 +841,7 @@ static void draw_menu(void)
 {
     static const char *const items[6] = { "QUICK RACE", "GRAND PRIX", "TIME TRIAL", "TWO PLAYERS", "OPTIONS", "CREDITS" };
     static const char *const about[6] = { "ONE RACE ON ANY TRACK", "THREE RACES FOR A TROPHY", "BEAT YOUR BEST LAP AND GHOST", "SPLIT SCREEN - TWO CONTROLLERS",
-                                          ABOUT_OPTIONS, "WHO MADE THIS GAME" };
+                                          "RULES - SOUND - CONTROLS", "WHO MADE THIS GAME" };
     static const char *const grades[TRACKS] = { "EASY", "EASY", "MEDIUM", "MEDIUM", "EASY", "MEDIUM", "HARD", "EXPERT", "EXPERT" };
 
     if (state != TITLE && state != KARTSEL && state != PAINT && state != TUNING) dim();
@@ -864,11 +859,10 @@ static void draw_menu(void)
     case MAIN:
         heading_bar(0, "MAIN MENU", about[cursor], CROSS_ "SELECT   " TRIANGLE_ "BACK");
         frame_panel(40, 54, 240, 126);
-        for (int i = 0; i < 6; i++)
-            if (!hidden(i)) row(62 + slot(i) * 20, items[i], 0, i == cursor);
+        for (int i = 0; i < 6; i++) row(62 + i * 20, items[i], 0, i == cursor);
         break;
     case KARTSEL:
-        heading_bar(counted(mode_steps[mode], 1, 2),
+        heading_bar(SIMPLE ? 0 : counted(mode_steps[mode], 1, 2),
                     humans == 2 ? "CHOOSE KARTS" : "CHOOSE YOUR KART", 0, KART_KEYS);
         if (humans == 2) {
             for (int i = 0; i < 2; i++) {
@@ -889,6 +883,11 @@ static void draw_menu(void)
         stat(174, "ACCEL", pull_of(0) / 11);
         stat(187, "GRIP", grip_of(0) / 18 + 1);
         frame_panel(196, 156, 112, 46);
+        if (SIMPLE) {
+            text_center(252, 162, "BEST LAP", SMALL, SOFT);
+            text_center(252, 182, clock_text(records.best[track]), SMALL, YELLOW);
+            break;
+        }
         icon(204, 163, 5);
         text(220, 162, "LIVERY", SMALL, SOFT);
         text_center(252, 182, livery_name(0), SMALL, YELLOW);
@@ -901,9 +900,9 @@ static void draw_menu(void)
         arrows(118, 134);
         frame_panel(164, 54, 144, 146);
         text_center(236, 64, track_names[track], MEDIUM, YELLOW);
-        for (int i = 0; i < OPEN_TRACKS; i++)
-            gfx_rect(238 - OPEN_TRACKS * 5 + i * 10, 86, 6, 5, i == track ? RGB(255, 200, 40) : RGB(90, 94, 120));
-        fact(106, "TRACK", counted("", track + 1, OPEN_TRACKS), WHITE);
+        for (int i = 0; i < TRACKS; i++)
+            gfx_rect(193 + i * 10, 86, 6, 5, i == track ? RGB(255, 200, 40) : RGB(90, 94, 120));
+        fact(106, "TRACK", counted("", track + 1, TRACKS), WHITE);
         fact(128, "LEVEL", grades[track], track > 6 ? RED : track == 6 ? YELLOW : GREEN);
         fact(150, "LAPS", digits(laps), WHITE);
         icon(210, 150, 5);
@@ -941,8 +940,8 @@ static void draw_menu(void)
         frame_panel(26, 62, 268, 134);
         gfx_sprite(LOGO, 36, 66, gfx_tex_w(LOGO), gfx_tex_h(LOGO), WHITE);
         text_center(160, 132, "GAME BY M.A. 2026", MEDIUM, WHITE);
-        text_center(160, 153, CREDIT_1, SMALL, SOFT);
-        text_center(160, 167, CREDIT_2, SMALL, SOFT);
+        text_center(160, 153, "RUNS ON NTSC AND PAL", SMALL, SOFT);
+        text_center(160, 167, "BOOTED BY FREEPSXBOOT", SMALL, SOFT);
         text_center(160, 181, "OPEN SOURCE - MIT LICENSE", SMALL, SOFT);
         break;
     case STANDINGS:
@@ -999,7 +998,7 @@ int main(void)
     pal = console_is_pal();
     if (pal && !fast) gpu_rate(50);
     build_skins();
-    show_track(0);
+    show_track(FIRST_TRACK);
 
 running:
     for (;;) {

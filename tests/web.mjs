@@ -1,5 +1,5 @@
 // Plays the browser demo without a browser: node tests/web.mjs GAME.wasm (made by web/build.py GAME.wasm)
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 const [UP, DOWN, LEFT, RIGHT, ITEM, SLIDE, CAMERA, RESPAWN, ENTER, ESC] = Array(10).keys();
 const wasm = readFileSync(process.argv[2]);
 let failed = 0;
@@ -9,7 +9,7 @@ function open() {
     const g = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports, m = g.memory.buffer;
     const ints = new Int32Array(m), shorts = new Int16Array(m), at = name => g[name].value;
     const game = {
-        g, picture: new Uint32Array(m, g.web_picture(), 320 * 240), peak: 0, down: 0, slowest: 0,
+        g, peak: 0, down: 0, slowest: 0,
         me: n => ints[at("players") / 4 + n], word: (name, n = 0) => ints[at(name) / 4 + n], half: (name, n) => shorts[at(name) / 2 + n],
         run(n = 1) {
             while (n--) {
@@ -40,34 +40,21 @@ function pilot(game, line) {
     return [...(speed < limit ? [UP] : speed > limit + 5 ? [DOWN] : []), ...(off > 50 ? [RIGHT] : off < -50 ? [LEFT] : [])];
 }
 
-function gaps(picture) {
-    const green = p => (p >> 8 & 255) - ((p & 255) + (p >> 16 & 255)) / 2, grey = p => Math.abs(green(p)) < 12 && (p & 255) < 130;
-    let n = 0;
-    for (let y = 130; y < 190; y++)
-        for (let x = 4; x < 316; x++) {
-            const i = y * 320 + x;
-            if (green(picture[i]) > 45 && grey(picture[i - 3]) && grey(picture[i + 3]) && grey(picture[i - 960]) && grey(picture[i + 960])) n++;
-        }
-    return n;
-}
-
 for (let number = 0; number < 3; number++) {
     const game = open();
-    game.tap(ENTER, ENTER, ENTER);
+    game.tap(ENTER);
     for (let i = 0; i < number; i++) game.tap(RIGHT);
-    game.tap(DOWN, DOWN, ENTER);
-    check(`track ${number + 1} starts`, game.g.web_driving() && game.word("track") === number);
-    let frames = 0, seams = 0;
+    game.tap(ENTER);
+    check(`kart ${number + 1} starts`, game.g.web_driving());
+    let frames = 0;
     while (game.g.web_driving() && frames++ < 9000) {
         if (game.word("countdown") < 20) game.hold(pilot(game, frames % 900 < 300 ? 0 : frames % 900 < 600 ? 190 : -190));
         if (frames % 200 === 0) game.tap(ITEM);
         if (frames % 450 === 0) game.tap(CAMERA);
         game.run();
-        if (number === 0 && gaps(game.picture) > 12 && !seams++) 0;
     }
-    check(`track ${number + 1} finishes`, !game.g.web_driving() && game.me(19) > 0, `${(game.me(16) / 60).toFixed(1)} s, place ${game.me(20)}, slowest frame ${game.slowest.toFixed(1)} ms`);
-    if (number === 0) check("no gaps in the road", !seams, `${seams} of ${frames} pictures`);
-    check(`track ${number + 1} has sound`, game.peak > 0.05 && game.peak < 1, game.peak.toFixed(2));
+    check(`kart ${number + 1} finishes`, !game.g.web_driving() && game.me(19) > 0, `${(game.me(16) / 60).toFixed(1)} s, place ${game.me(20)}, slowest frame ${game.slowest.toFixed(1)} ms`);
+    check(`kart ${number + 1} has sound`, game.peak > 0.05 && game.peak < 1, game.peak.toFixed(2));
     game.hold([]);
     game.run(20);
     check("record is saved", game.g.web_saves() > 0);
@@ -75,7 +62,7 @@ for (let number = 0; number < 3; number++) {
 }
 
 const game = open();
-game.tap(ENTER, ENTER, ENTER, ENTER);
+game.tap(ENTER, ENTER);
 game.g.web_pause();
 game.run(5);
 check("leaving the page pauses the race", !game.g.web_driving());

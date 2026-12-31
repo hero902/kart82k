@@ -49,45 +49,47 @@ button:hover, button:focus-visible { border-color: var(--sun); }
 <div><dt><kbd>Enter</kbd></dt><dd>select</dd></div>
 </dl>
 <p>W A S D also drives. <button id="mute" aria-pressed="false">Mute</button> <button id="full">Full screen</button></p>
-<p>This is a demo. The <a href="https://github.com/hero902/kart82k">full game</a> has 9 tracks, Grand Prix and two players, and runs on a real PlayStation from a memory card.</p>
+<p>This is a small demo: 3 karts, 1 track. The <a href="https://github.com/hero902/kart82k">full game</a> has 6 karts, 9 tracks, Grand Prix and two players, and runs on a real PlayStation from a memory card.</p>
 <script>
 "use strict";
 const PACKED = "@GAME@";
 const KEYS = { ArrowUp: 0, KeyW: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowRight: 3, KeyD: 3, Space: 4, KeyX: 5, ShiftLeft: 5, ShiftRight: 5,
                KeyC: 6, KeyR: 7, Enter: 8, NumpadEnter: 8, Escape: 9, KeyP: 9, KeyQ: 10, KeyE: 11 };
-const RATE = 44100, STORE = "kart82k-card";
+const STORE = "kart82k-demo";
 const $ = id => document.getElementById(id);
 const canvas = $("picture"), note = $("note");
 
-const SPEAKER = `registerProcessor("speaker", class extends AudioWorkletProcessor {
-    constructor() {
-        super();
-        this.ring = new Float32Array(32768); this.read = 0; this.write = 0; this.playing = false;
-        this.port.onmessage = ({ data }) => {
-            if (this.write - this.read > 12000) return;
-            for (let i = 0; i < data.length; i += 2, this.write++) {
-                const at = (this.write & 16383) * 2;
-                this.ring[at] = data[i]; this.ring[at + 1] = data[i + 1];
-            }
-        };
-    }
-    process(inputs, [out]) {
-        const right = out[1] || out[0];
-        for (let i = 0; i < out[0].length; i++) {
-            const waiting = this.write - this.read;
-            if (!this.playing && waiting > 2600) this.playing = true;
-            if (waiting < 3) this.playing = false;
-            if (!this.playing) continue;
-            const at = Math.floor(this.read), t = this.read - at, a = (at & 16383) * 2, b = (at + 1 & 16383) * 2;
-            out[0][i] = this.ring[a] * (1 - t) + this.ring[b] * t;
-            right[i] = this.ring[a + 1] * (1 - t) + this.ring[b + 1] * t;
-            this.read += ${RATE} / sampleRate * (waiting > 4000 ? 1.004 : waiting < 1800 ? 0.996 : 1);
+class Ring {
+    constructor(rate) { this.data = new Float32Array(32768); this.read = this.write = 0; this.playing = false; this.step = 44100 / rate; }
+    add(sound) {
+        if (this.write - this.read > 12000) return;
+        for (let i = 0; i < sound.length; i += 2, this.write++) {
+            const at = (this.write & 16383) * 2;
+            this.data[at] = sound[i]; this.data[at + 1] = sound[i + 1];
         }
-        return true;
     }
+    fill(left, right) {
+        for (let i = 0; i < left.length; i++) {
+            const waiting = this.write - this.read;
+            if (waiting > 2600) this.playing = true;
+            if (waiting < 3) this.playing = false;
+            if (!this.playing) { left[i] = right[i] = 0; continue; }
+            const at = Math.floor(this.read), t = this.read - at, a = (at & 16383) * 2, b = (at + 1 & 16383) * 2;
+            left[i] = this.data[a] * (1 - t) + this.data[b] * t;
+            right[i] = this.data[a + 1] * (1 - t) + this.data[b + 1] * t;
+            this.read += this.step * (waiting > 4000 ? 1.004 : waiting < 1800 ? 0.996 : 1);
+        }
+    }
+}
+
+const SPEAKER = `${Ring}
+registerProcessor("speaker", class extends AudioWorkletProcessor {
+    constructor() { super(); this.ring = new Ring(sampleRate); this.port.onmessage = event => this.ring.add(event.data); }
+    process(inputs, [out]) { this.ring.fill(out[0], out[1]); return true; }
 });`;
 
-let audio, speaker, volume, muted = false;
+let audio, play, volume, muted = false;
+const keep = [];
 
 async function wakeSound() {
     if (audio) {
@@ -99,11 +101,20 @@ async function wakeSound() {
         volume = audio.createGain();
         volume.gain.value = muted ? 0 : 1;
         volume.connect(audio.destination);
-        await audio.audioWorklet.addModule("data:text/javascript," + encodeURIComponent(SPEAKER));
-        speaker = new AudioWorkletNode(audio, "speaker", { outputChannelCount: [2] });
+    } catch {
+        return;
+    }
+    try {
+        await audio.audioWorklet.addModule(URL.createObjectURL(new Blob([SPEAKER], { type: "text/javascript" })));
+        const speaker = new AudioWorkletNode(audio, "speaker", { outputChannelCount: [2] });
         speaker.connect(volume);
-    } catch (error) {
-        console.warn("No sound:", error);
+        play = sound => speaker.port.postMessage(sound);
+    } catch {
+        const ring = new Ring(audio.sampleRate), speaker = audio.createScriptProcessor(1024, 0, 2);
+        speaker.onaudioprocess = ({ outputBuffer: out }) => ring.fill(out.getChannelData(0), out.getChannelData(1));
+        speaker.connect(volume);
+        play = sound => ring.add(sound);
+        keep.push(speaker);
     }
 }
 
@@ -135,7 +146,7 @@ async function start() {
         pixels.putImageData(image, 0, 0);
         pen.drawImage(small, 0, 0, 1280, 960);
         const count = game.web_sound_length();
-        if (speaker && audio.state === "running") speaker.port.postMessage(new Float32Array(memory, game.web_sound(), count * 2).slice());
+        if (play && audio.state === "running") play(new Float32Array(memory, game.web_sound(), count * 2).slice());
         if (game.web_saves() === saves) return;
         saves = game.web_saves();
         try { localStorage.setItem(STORE, btoa(String.fromCharCode(...card))); } catch { }
