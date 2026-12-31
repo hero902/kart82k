@@ -17,6 +17,8 @@
 :root { --night: #0a0c26; --panel: #141a48; --line: #2c3896; --sun: #ffd63c; --ember: #e2541e; --text: #e6e9fa; --soft: #a3add8; }
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; background: var(--night); color: var(--text); font: 15px/1.5 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+h1 { margin: 10px 16px; font-size: 26px; line-height: 1.2; text-align: center; color: var(--sun); }
+h1 span { color: var(--text); }
 #screen { position: relative; line-height: 0; border-top: 3px solid var(--sun); border-bottom: 3px solid var(--ember); }
 canvas { display: block; width: 320px; height: 240px; background: #000; outline: 0; }
 #note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; line-height: 1.5; background: var(--night); }
@@ -34,6 +36,7 @@ button:hover, button:focus-visible { border-color: var(--sun); }
 </style>
 </head>
 <body>
+<h1>DEMO <span>This is not the full game</span></h1>
 <div id="screen">
 <canvas id="picture" width="1280" height="960" tabindex="0" aria-label="Kart82K game screen, played with the keyboard"></canvas>
 <div id="note" role="status">Loading...</div>
@@ -49,7 +52,7 @@ button:hover, button:focus-visible { border-color: var(--sun); }
 <div><dt><kbd>Enter</kbd></dt><dd>select</dd></div>
 </dl>
 <p>W A S D also drives. <button id="mute" aria-pressed="false">Mute</button> <button id="full">Full screen</button></p>
-<p>This is a small demo: 3 karts, 1 track. The <a href="https://github.com/hero902/kart82k">full game</a> has 6 karts, 9 tracks, Grand Prix and two players, and runs on a real PlayStation from a memory card.</p>
+<p>You are playing 3 karts on 1 track. The <a href="https://github.com/hero902/kart82k">full game</a> has 6 karts, 9 tracks, Grand Prix and two players. It runs on a real PlayStation.</p>
 <script>
 "use strict";
 const PACKED = "@GAME@";
@@ -120,7 +123,7 @@ async function wakeSound() {
 
 function fit() {
     const full = document.fullscreenElement, dots = devicePixelRatio || 1;
-    const room = Math.min(document.documentElement.clientWidth / 320, (full ? innerHeight : Math.max(innerHeight - 170, 240)) / 240);
+    const room = Math.min(document.documentElement.clientWidth / 320, (full ? innerHeight : Math.max(innerHeight - 240, 240)) / 240);
     const near = Math.round(room * dots) / dots, scale = Math.abs(near - room) < 0.08 && near <= room ? near : room;
     canvas.style.width = 320 * scale + "px";
     canvas.style.height = 240 * scale + "px";

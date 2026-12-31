@@ -4,7 +4,7 @@
 #define FIRST_TRACK 1
 #define HOME        KARTSEL
 #define SIMPLE      1
-#define TITLE_LINE  "BROWSER DEMO"
+#define TITLE_LINE  "DEMO - NOT THE FULL GAME"
 #define TITLE_KEY   "PRESS ENTER"
 #define KART_KEYS   CROSS_ "RACE   " SIDES_ "KART   " TRIANGLE_ "BACK"
 

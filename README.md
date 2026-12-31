@@ -2,7 +2,22 @@
 
 A 3D kart racer for the original PlayStation that starts from a memory card, with no disc and no modchip. The whole game fits in 82 kB. By M.A., 2026.
 
-**[Play the demo in your browser](https://hero902.github.io/kart82k/)** (keyboard, nothing to install)
+## ▶ [PLAY THE DEMO IN YOUR BROWSER](https://hero902.github.io/kart82k/)
+
+[![Click to play the demo](docs/demo.png)](https://hero902.github.io/kart82k/)
+
+> [!CAUTION]
+> # THIS IS ONLY A DEMO, NOT THE FULL GAME
+> The browser version is a small taste, played on a keyboard. The full game runs on a **PlayStation**: see [Play it](#play-it).
+>
+> | | Browser demo | Full game |
+> |---|---|---|
+> | Tracks | **1** | **9** |
+> | Karts | **3** | **6**, with liveries and a paint shop |
+> | Modes | One race | Quick race, Grand Prix, time trial, two players |
+> | Tuning and options | No | Yes |
+
+## The full game
 
 ![Title screen](docs/title.png) ![Race](docs/race.png)
 ![Kart select](docs/karts.png) ![Night City](docs/night.png)
