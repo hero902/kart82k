@@ -102,10 +102,20 @@ static int clip(struct corner *p, int n, int codes)
     return n;
 }
 
+#ifdef WEB
+#define LIMIT_X 860
+#define LIMIT_Y 1000
+#define OVERLAP 0
+#else
+#define LIMIT_X 500
+#define LIMIT_Y 250
+#define OVERLAP 1
+#endif
+
 static u32 screen(const struct corner *c)
 {
     int scale = ((focal << 17) / (c->z > 0 ? c->z : 1) + 1) >> 1;
-    return XY(SCREEN_W / 2 + limit_to(c->x * scale >> 16, 500), horizon + 19 + limit_to((c->y * scale >> 16) - 20, 250));
+    return XY(SCREEN_W / 2 + limit_to(c->x * scale >> 16, LIMIT_X), horizon + 20 - OVERLAP + limit_to((c->y * scale >> 16) - 20, LIMIT_Y));
 }
 
 static void face(const struct point *a, const struct point *b, const struct point *c, const struct point *d, u32 color)

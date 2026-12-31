@@ -8,9 +8,15 @@ typedef unsigned int u32;
 #define R16(a) (*(volatile u16 *)(a))
 #define R32(a) (*(volatile u32 *)(a))
 
+#ifdef WEB
+extern u32 web_ignored;
+#define I_MASK web_ignored
+#define DPCR   web_ignored
+#else
 #define I_STAT R32(0xbf801070)
 #define I_MASK R32(0xbf801074)
 #define DPCR   R32(0xbf8010f0)
+#endif
 
 #define RGB(r, g, b) ((u32)(r) | ((u32)(g) << 8) | ((u32)(b) << 16))
 #define XY(x, y) (((u32)((y) & 0xffff) << 16) | ((x) & 0xffff))

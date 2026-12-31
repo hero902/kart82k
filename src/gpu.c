@@ -1,6 +1,7 @@
 #define ART_TABLES
 #include "art.h"
 
+#ifndef WEB
 #define T1_VALUE R32(0xbf801110)
 #define T1_MODE  R32(0xbf801114)
 #define GP0      R32(0xbf801810)
@@ -8,6 +9,7 @@
 #define D2_MADR  R32(0xbf8010a0)
 #define D2_BCR   R32(0xbf8010a4)
 #define D2_CHCR  R32(0xbf8010a8)
+#endif
 
 #define LIST_WORDS 40960
 #define ART_X      640
@@ -25,6 +27,9 @@ static u8 glyph_index[96];
 static int lines = 263, rate = 60, debt;
 u8 sharp;
 
+#ifdef WEB
+#include "../web/gpu.h"
+#else
 static void gpu_idle(void)
 {
     while (!(GP1 & (1 << 26)));
@@ -94,6 +99,7 @@ void gpu_init(void)
     gpu_idle();
     GP1 = 0x03000000;
 }
+#endif
 
 static u32 *packet(int words)
 {
@@ -161,6 +167,7 @@ void gfx_soften(void)
     gfx_blend(MIX);
 }
 
+#ifndef WEB
 static void vsync(void)
 {
     I_STAT = ~1u;
@@ -256,6 +263,7 @@ void gpu_stats(int *fps, int *cpu, int *gpu)
     *cpu = stat_cpu;
     *gpu = stat_gpu;
 }
+#endif
 
 static void draw_mode(int texpage, int blend)
 {

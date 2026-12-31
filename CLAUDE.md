@@ -53,6 +53,13 @@ PlayStation 1 homebrew in bare-metal C (no SDK, no BIOS calls after boot). It bo
 - Factory liveries are in `skin.c`, four per kart; `P_OWN` picks the kart's signature pattern. Rivals share one livery column so their colours never clash.
 - `tests/bugs.py` holds one check per fixed bug; add a new one when fixing something.
 
+## Browser demo
+- `python3 web/build.py` (clang + wasm-ld) compiles the game's own C with `-DWEB` into one file, `docs/index.html`, served by GitHub Pages from `main` `/docs`. Rebuild and commit it after changing the game.
+- `web/`: `gte.h`, `gpu.h`, `spu.c` stand in for the chips, `keys.c` for pad and card, `demo.h` holds what the demo hides (3 tracks, no Grand Prix, two players, paint, tuning), `page.html` is the page.
+- `python3 web/build.py /tmp/game.wasm && node tests/web.mjs /tmp/game.wasm` races all demo tracks.
+- `WEB` code must leave the PS1 `kart.bin` byte-identical; compare before and after.
+- `screen()` in `world.c` uses `OVERLAP 0` on the web. On the PS1 the overlap can leave a one-pixel line along the middle of the road when seen from the side; `tests/seams.py` only looks at one column and misses it. Likely fix: use the GTE's own point for corners that were not cut.
+
 ## Licence
 MIT (`LICENSE`); everything shipped with the game must stay compatible and be listed in `THIRD-PARTY.md`.
 

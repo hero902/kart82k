@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kart82K - play the PlayStation homebrew kart racer in your browser</title>
+<meta name="description" content="Free playable demo of Kart82K, an open-source 3D kart racer for the original PlayStation that fits in 82 kB on a memory card.">
+<link rel="canonical" href="https://hero902.github.io/kart82k/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Kart82K - play it in your browser">
+<meta property="og:description" content="A 3D kart racer for the original PlayStation in 82 kB. Free demo, nothing to install.">
+<meta property="og:url" content="https://hero902.github.io/kart82k/">
+<meta property="og:image" content="https://hero902.github.io/kart82k/race.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath fill='%230e1238' d='M0 0h8v8H0z'/%3E%3Cpath fill='%23ffd63c' d='M1 1h2v2H1zM5 1h2v2H5zM3 3h2v2H3zM1 5h2v2H1zM5 5h2v2H5z'/%3E%3C/svg%3E">
+<style>
+:root { --night: #0a0c26; --panel: #141a48; --line: #2c3896; --sun: #ffd63c; --ember: #e2541e; --text: #e6e9fa; --soft: #a3add8; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--night); color: var(--text); font: 15px/1.5 ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+#screen { position: relative; line-height: 0; border-top: 3px solid var(--sun); border-bottom: 3px solid var(--ember); }
+canvas { display: block; width: 320px; height: 240px; background: #000; outline: 0; }
+#note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; line-height: 1.5; background: var(--night); }
+#note[hidden] { display: none; }
+dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin: 14px 16px 0; }
+dl div { display: flex; align-items: center; gap: 7px; }
+dt, dd { margin: 0; }
+dd { color: var(--soft); }
+kbd { display: inline-block; font: inherit; font-size: 13px; line-height: 20px; min-width: 24px; padding: 0 6px; text-align: center; color: #12142c; background: #e2e6f6; border-bottom: 2px solid #7884be; border-radius: 3px; }
+p { margin: 10px 16px 12px; color: var(--soft); text-align: center; }
+a { color: var(--sun); }
+button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 1px 10px; cursor: pointer; }
+button:hover, button:focus-visible { border-color: var(--sun); }
+:fullscreen { background: #000; display: flex; align-items: center; justify-content: center; border: 0; }
+</style>
+</head>
+<body>
+<div id="screen">
+<canvas id="picture" width="1280" height="960" tabindex="0" aria-label="Kart82K game screen, played with the keyboard"></canvas>
+<div id="note" role="status">Loading...</div>
+</div>
+<dl aria-label="Keys">
+<div><dt><kbd>&uarr;</kbd> <kbd>&darr;</kbd></dt><dd>gas, brake</dd></div>
+<div><dt><kbd>&larr;</kbd> <kbd>&rarr;</kbd></dt><dd>steer</dd></div>
+<div><dt><kbd>Space</kbd></dt><dd>use item</dd></div>
+<div><dt><kbd>X</kbd></dt><dd>handbrake</dd></div>
+<div><dt><kbd>C</kbd></dt><dd>camera</dd></div>
+<div><dt><kbd>R</kbd></dt><dd>back on track</dd></div>
+<div><dt><kbd>Esc</kbd></dt><dd>pause, back</dd></div>
+<div><dt><kbd>Enter</kbd></dt><dd>select</dd></div>
+</dl>
+<p>W A S D also drives. <button id="mute" aria-pressed="false">Mute</button> <button id="full">Full screen</button></p>
+<p>This is a demo. The <a href="https://github.com/hero902/kart82k">full game</a> has 9 tracks, Grand Prix and two players, and runs on a real PlayStation from a memory card.</p>
+<script>
+"use strict";
+const PACKED = "@GAME@";
+const KEYS = { ArrowUp: 0, KeyW: 0, ArrowDown: 1, KeyS: 1, ArrowLeft: 2, KeyA: 2, ArrowRight: 3, KeyD: 3, Space: 4, KeyX: 5, ShiftLeft: 5, ShiftRight: 5,
+               KeyC: 6, KeyR: 7, Enter: 8, NumpadEnter: 8, Escape: 9, KeyP: 9, KeyQ: 10, KeyE: 11 };
+const RATE = 44100, STORE = "kart82k-card";
+const $ = id => document.getElementById(id);
+const canvas = $("picture"), note = $("note");
+
+const SPEAKER = `registerProcessor("speaker", class extends AudioWorkletProcessor {
+    constructor() {
+        super();
+        this.ring = new Float32Array(32768); this.read = 0; this.write = 0; this.playing = false;
+        this.port.onmessage = ({ data }) => {
+            if (this.write - this.read > 12000) return;
+            for (let i = 0; i < data.length; i += 2, this.write++) {
+                const at = (this.write & 16383) * 2;
+                this.ring[at] = data[i]; this.ring[at + 1] = data[i + 1];
+            }
+        };
+    }
+    process(inputs, [out]) {
+        const right = out[1] || out[0];
+        for (let i = 0; i < out[0].length; i++) {
+            const waiting = this.write - this.read;
+            if (!this.playing && waiting > 2600) this.playing = true;
+            if (waiting < 3) this.playing = false;
+            if (!this.playing) continue;
+            const at = Math.floor(this.read), t = this.read - at, a = (at & 16383) * 2, b = (at + 1 & 16383) * 2;
+            out[0][i] = this.ring[a] * (1 - t) + this.ring[b] * t;
+            right[i] = this.ring[a + 1] * (1 - t) + this.ring[b + 1] * t;
+            this.read += ${RATE} / sampleRate * (waiting > 4000 ? 1.004 : waiting < 1800 ? 0.996 : 1);
+        }
+        return true;
+    }
+});`;
+
+let audio, speaker, volume, muted = false;
+
+async function wakeSound() {
+    if (audio) {
+        if (audio.state !== "running") audio.resume();
+        return;
+    }
+    try {
+        audio = new AudioContext({ latencyHint: "interactive" });
+        volume = audio.createGain();
+        volume.gain.value = muted ? 0 : 1;
+        volume.connect(audio.destination);
+        await audio.audioWorklet.addModule("data:text/javascript," + encodeURIComponent(SPEAKER));
+        speaker = new AudioWorkletNode(audio, "speaker", { outputChannelCount: [2] });
+        speaker.connect(volume);
+    } catch (error) {
+        console.warn("No sound:", error);
+    }
+}
+
+function fit() {
+    const full = document.fullscreenElement, dots = devicePixelRatio || 1;
+    const room = Math.min(document.documentElement.clientWidth / 320, (full ? innerHeight : Math.max(innerHeight - 170, 240)) / 240);
+    const near = Math.round(room * dots) / dots, scale = Math.abs(near - room) < 0.08 && near <= room ? near : room;
+    canvas.style.width = 320 * scale + "px";
+    canvas.style.height = 240 * scale + "px";
+}
+
+async function start() {
+    const bytes = Uint8Array.from(atob(PACKED), c => c.charCodeAt(0));
+    const plain = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer();
+    const game = (await WebAssembly.instantiate(plain)).instance.exports, memory = game.memory.buffer;
+    const small = new OffscreenCanvas(320, 240), pixels = small.getContext("2d", { alpha: false }), pen = canvas.getContext("2d", { alpha: false });
+    pen.imageSmoothingEnabled = false;
+    const image = new ImageData(new Uint8ClampedArray(memory, game.web_picture(), 320 * 240 * 4), 320, 240);
+    const card = new Uint8Array(memory, game.web_card(), 256);
+    let saves = 0;
+
+    try {
+        const kept = atob(localStorage.getItem(STORE) || "");
+        if (kept.length === 256) for (let i = 0; i < 256; i++) card[i] = kept.charCodeAt(i);
+    } catch { }
+
+    function run(steps) {
+        game.web_frame(steps);
+        pixels.putImageData(image, 0, 0);
+        pen.drawImage(small, 0, 0, 1280, 960);
+        const count = game.web_sound_length();
+        if (speaker && audio.state === "running") speaker.port.postMessage(new Float32Array(memory, game.web_sound(), count * 2).slice());
+        if (game.web_saves() === saves) return;
+        saves = game.web_saves();
+        try { localStorage.setItem(STORE, btoa(String.fromCharCode(...card))); } catch { }
+    }
+
+    addEventListener("keydown", event => {
+        if (event.ctrlKey || event.altKey || event.metaKey) return;
+        const key = KEYS[event.code];
+        if (key === undefined || (event.target.closest("button, a") && (key === 4 || key === 8))) return;
+        event.preventDefault();
+        wakeSound();
+        if (!event.repeat) game.web_key(key, 1);
+    });
+    addEventListener("keyup", event => {
+        const key = KEYS[event.code];
+        if (key !== undefined) game.web_key(key, 0);
+    });
+    const rest = () => { game.web_release(); game.web_pause(); };
+    addEventListener("blur", rest);
+    document.addEventListener("visibilitychange", () => document.hidden && rest());
+
+    const STEP = 1000 / 60;
+    let last = performance.now(), due = 0;
+    function tick(now) {
+        requestAnimationFrame(tick);
+        let passed = now - last;
+        last = now;
+        if (Math.abs(passed - STEP) < 1) passed = STEP;
+        due = Math.min(due + passed, STEP * 3);
+        const steps = Math.floor(due / STEP + 0.01);
+        if (steps < 1) return;
+        due -= steps * STEP;
+        run(steps);
+    }
+    note.hidden = true;
+    canvas.focus();
+    requestAnimationFrame(tick);
+}
+
+canvas.addEventListener("pointerdown", wakeSound);
+$("mute").onclick = () => {
+    muted = !muted;
+    if (volume) volume.gain.value = muted ? 0 : 1;
+    $("mute").textContent = muted ? "Unmute" : "Mute";
+    $("mute").setAttribute("aria-pressed", muted);
+    canvas.focus();
+};
+$("full").onclick = () => { $("screen").requestFullscreen?.().then(() => canvas.focus()).catch(() => { }); };
+if (!document.fullscreenEnabled) $("full").hidden = true;
+addEventListener("resize", fit);
+document.addEventListener("fullscreenchange", fit);
+fit();
+
+if (matchMedia("(hover: none) and (pointer: coarse)").matches) {
+    note.textContent = "The demo needs a keyboard. Open this page on a computer, or tap here if you have one connected.";
+    note.onclick = () => { note.onclick = null; begin(); };
+} else begin();
+
+function begin() {
+    start().catch(error => {
+        console.error(error);
+        note.hidden = false;
+        note.textContent = "The demo could not start. It needs an up-to-date Chrome, Edge, Firefox or Safari.";
+    });
+}
+</script>
+</body>
+</html>

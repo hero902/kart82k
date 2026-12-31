@@ -3,6 +3,9 @@
 
 struct svec { short x, y, z, pad; };
 
+#ifdef WEB
+#include "../web/gte.h"
+#else
 #define GTE_CTC(reg, val) __asm__ volatile("ctc2 %0, $" #reg : : "r"(val))
 
 static inline void gte_matrix(const short m[9], int tx, int ty, int tz)
@@ -68,3 +71,4 @@ static inline int gte_facing(u32 a, u32 b, u32 c)
         : "=r"(area) : "r"(a), "r"(b), "r"(c));
     return area;
 }
+#endif

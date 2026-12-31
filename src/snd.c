@@ -1,6 +1,12 @@
 #include "sound.h"
 
+#ifdef WEB
+#include "../web/spu.h"
+#else
 #define SPU(a)      R16(0xbf801c00 + (a))
+#define KEY_ON(m)   SPU(0x188) = (m)
+#define KEY_OFF(m)  SPU(0x18c) = (m)
+#endif
 #define VOICE(v, a) SPU((v) * 16 + (a))
 #define HOLD        0x5fca
 #define FADE(rate)  (0xc00a | ((rate) << 8))
@@ -55,7 +61,7 @@ static void key_on(int v, int sample, int pitch, int left, int right, int adsr1,
     VOICE(v, 0x6) = sample >> 3;
     VOICE(v, 0x8) = adsr1;
     VOICE(v, 0xa) = adsr2;
-    SPU(0x188) = 1 << v;
+    KEY_ON(1 << v);
 }
 
 static void upload(void)
@@ -85,7 +91,7 @@ void snd_init(void)
     SPU(0x184) = SPU(0x186) = 0;
     SPU(0x1aa) = 0;
     delay(1000);
-    SPU(0x18c) = 0xffff;
+    KEY_OFF(0xffff);
     SPU(0x18e) = 0x00ff;
     SPU(0x190) = SPU(0x192) = 0;
     SPU(0x194) = SPU(0x196) = 0;
@@ -131,7 +137,7 @@ static void update_sfx(void)
         if (p < 200) p = sfx_voice[s].pitch = 200;
         if (sfx_voice[s].slide) VOICE(V_SFX + s, 0x4) = p > 0x3fff ? 0x3fff : p;
         if (--sfx_voice[s].life) continue;
-        SPU(0x18c) = 1 << (V_SFX + s);
+        KEY_OFF(1 << (V_SFX + s));
         if (sfx_voice[s].next >= 0) start_sfx(sfx_voice[s].next);
     }
 }
@@ -165,7 +171,7 @@ static void update_song(void)
             play_note(V_LEAD, again ? S_LEAD : S_PLUCK, n, 0x0b00, 0x0800, FADE(13));
             if (again) play_note(V_ECHO, S_SOFT, n - 12, 0x0700, 0x0b00, FADE(13));
         } else if (!n) {
-            SPU(0x18c) = (1 << V_LEAD) | (1 << V_ECHO);
+            KEY_OFF((1 << V_LEAD) | (1 << V_ECHO));
         }
         if (!beat) play_note(V_PAD, S_SOFT, root + 24 + tone[1], 0x0600, 0x0600, FADE(15));
         if (basses[style] >> beat & 1)
@@ -185,7 +191,7 @@ void snd_song(int next)
     if (next == song) return;
     song = next;
     frame = step = 0;
-    if (next < 0) SPU(0x18c) = 0xff;
+    if (next < 0) KEY_OFF(0xff);
 }
 
 void snd_engine(int slot, int pitch, int left, int right)
@@ -195,7 +201,7 @@ void snd_engine(int slot, int pitch, int left, int right)
     left = left * effect_level / 10;
     right = right * effect_level / 10;
     if (!left && !right) {
-        if (running >> slot & 1) SPU(0x18c) = 1 << v;
+        if (running >> slot & 1) KEY_OFF(1 << v);
         running &= ~(1 << slot);
         return;
     }
@@ -212,7 +218,7 @@ void snd_skid(int level, int pitch)
     static int running;
     level = level * effect_level / 10;
     if (!level) {
-        if (running) SPU(0x18c) = 1 << V_SKID;
+        if (running) KEY_OFF(1 << V_SKID);
         running = 0;
         return;
     }
@@ -226,4 +232,7 @@ void snd_update(void)
 {
     update_sfx();
     update_song();
+#ifdef WEB
+    spu_step();
+#endif
 }
