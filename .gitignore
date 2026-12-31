@@ -1,0 +1,11 @@
+vendor/
+tests/out/
+*.o
+*.elf
+__pycache__/
+src/kart.bin
+src/stub.bin
+src/game.lzma
+src/kart-packed.exe
+src/Kart82K.mcd
+/sheet.png

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Runs a command in the build container, e.g. ./dev make -C src
+set -e
+cd "$(dirname "$0")"
+docker image inspect kart-dev >/dev/null 2>&1 || docker build --platform linux/amd64 -t kart-dev .
+exec docker run --rm --platform linux/amd64 -v "$PWD:/kart" -u "$(id -u):$(id -g)" -e HOME=/tmp kart-dev "$@"
